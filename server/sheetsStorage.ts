@@ -14,7 +14,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const parentDir = path.resolve(__dirname, '..');
 const ROOT_DIR =
   path.basename(parentDir) === 'dist-server' ? path.resolve(parentDir, '..') : parentDir;
-const SHEETS_SETTINGS_FILE = path.join(ROOT_DIR, 'server', 'data', 'sheets-config.json');
+const DATA_DIR = process.env.VERCEL
+  ? path.join('/tmp', 'school-timetable-data')
+  : path.join(ROOT_DIR, 'server', 'data');
+const SHEETS_SETTINGS_FILE = path.join(DATA_DIR, 'sheets-config.json');
 
 interface SheetsLinkSettings {
   spreadsheetId: string;

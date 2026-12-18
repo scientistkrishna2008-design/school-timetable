@@ -8,7 +8,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const parentDir = path.resolve(__dirname, '..');
 const ROOT_DIR =
   path.basename(parentDir) === 'dist-server' ? path.resolve(parentDir, '..') : parentDir;
-const DATA_DIR = path.join(ROOT_DIR, 'server', 'data');
+const DATA_DIR = process.env.VERCEL
+  ? path.join('/tmp', 'school-timetable-data')
+  : path.join(ROOT_DIR, 'server', 'data');
 const DATA_FILE = path.join(DATA_DIR, 'school-state.json');
 
 export interface PersistedState {
