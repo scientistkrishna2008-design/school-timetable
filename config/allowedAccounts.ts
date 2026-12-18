@@ -1,20 +1,49 @@
 /**
- * CODE-LEVEL COORDINATOR ALLOWLIST
- * --------------------------------
- * Only Google accounts listed below are allowed to access this website.
- * The server verifies the Google ID token and checks the signed-in email
- * against this list on every login and session check.
+ * CODE-LEVEL COORDINATOR ACCOUNTS
+ * -------------------------------
+ * Only accounts listed below (matching ID and password) are allowed to sign in
+ * and access the School Timetable Coordinator website.
  *
- * Edit this array directly in the code to authorize or revoke accounts.
+ * Edit this array directly in the code to add, update, or remove accounts.
  */
-export const ALLOWED_GOOGLE_ACCOUNTS: readonly string[] = [
-  'scientistkrishna2008@gmail.com',
-  'coordinator@school.edu',
-  'admin@school.edu',
+export interface CoordinatorAccount {
+  id: string;
+  password: string;
+  name: string;
+}
+
+export const ALLOWED_ACCOUNTS: readonly CoordinatorAccount[] = [
+  {
+    id: 'sai',
+    password: '123sai',
+    name: 'Sai',
+  },
+  {
+    id: 'coordinator',
+    password: 'school@2026',
+    name: 'School Coordinator',
+  },
+  {
+    id: 'admin',
+    password: 'admin@2026',
+    name: 'School Admin',
+  },
 ];
 
-export function isAllowedGoogleAccount(email: string | undefined | null): boolean {
-  if (!email) return false;
-  const normalized = email.trim().toLowerCase();
-  return ALLOWED_GOOGLE_ACCOUNTS.some((allowed) => allowed.trim().toLowerCase() === normalized);
+export function findAllowedAccountById(id: string | undefined | null): CoordinatorAccount | null {
+  if (!id) return null;
+  const normalized = id.trim().toLowerCase();
+  return (
+    ALLOWED_ACCOUNTS.find((acc) => acc.id.trim().toLowerCase() === normalized) ?? null
+  );
+}
+
+export function verifyCoordinatorCredentials(
+  id: string | undefined | null,
+  password: string | undefined | null
+): CoordinatorAccount | null {
+  if (!id || !password) return null;
+  const account = findAllowedAccountById(id);
+  if (!account) return null;
+  return account.password === password ? account : null;
 }

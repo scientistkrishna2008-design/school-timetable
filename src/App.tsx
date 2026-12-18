@@ -277,8 +277,7 @@ export function App() {
               All Classes PDF
             </button>
             <div className="user-pill">
-              <span>{user.email}</span>
-              {user.mode === 'dev-preview' && <span className="mono">[DEV]</span>}
+              <span>{user.name} ({user.id})</span>
             </div>
             <button className="btn btn-sm" onClick={handleLogout} title="Sign out">
               <LogOut size={13} />

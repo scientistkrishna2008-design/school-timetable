@@ -129,10 +129,8 @@ export interface GeneratedTimetable {
 }
 
 export interface AuthUser {
-  email: string;
+  id: string;
   name: string;
-  picture?: string;
-  mode: 'google' | 'dev-preview';
 }
 
 export interface SheetsSyncStatus {

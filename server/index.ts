@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
-import { GOOGLE_CLIENT_ID, ROOT_DIR, app } from './app.js';
+import { ROOT_DIR, app } from './app.js';
 
 const PORT = Number(process.env.PORT || 3001);
 
@@ -16,7 +16,4 @@ if (fs.existsSync(distDir)) {
 
 app.listen(PORT, () => {
   console.log(`School Timetable server listening on http://localhost:${PORT}`);
-  if (!GOOGLE_CLIENT_ID) {
-    console.log('Note: GOOGLE_CLIENT_ID not set; Dev Preview sign-in is enabled against config/allowedAccounts.ts.');
-  }
 });

@@ -4,8 +4,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import cookieParser from 'cookie-parser';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { OAuth2Client } from 'google-auth-library';
-import { ALLOWED_GOOGLE_ACCOUNTS, isAllowedGoogleAccount } from '../config/allowedAccounts.js';
+import {
+  findAllowedAccountById,
+  verifyCoordinatorCredentials,
+} from '../config/allowedAccounts.js';
 import { createDefaultSchoolConfig } from '../shared/defaultSchoolData.js';
 import type { AuthUser, GeneratedTimetable, SchoolConfig } from '../shared/types.js';
 import {
@@ -49,19 +51,12 @@ function loadEnvFiles(): void {
 
 loadEnvFiles();
 
-export const GOOGLE_CLIENT_ID = (
-  process.env.GOOGLE_CLIENT_ID ||
-  process.env.VITE_GOOGLE_CLIENT_ID ||
-  ''
-).trim();
 const SESSION_SECRET =
   process.env.SESSION_SECRET ||
   crypto.createHash('sha256').update(`school-timetable-dev-${ROOT_DIR}`).digest('hex');
 const COOKIE_NAME = 'school_tt_session';
 const SESSION_TTL_MS = 1000 * 60 * 60 * 12; // 12 hours
 const IS_PRODUCTION = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
-
-const oauthClient = GOOGLE_CLIENT_ID ? new OAuth2Client(GOOGLE_CLIENT_ID) : null;
 
 interface SessionPayload extends AuthUser {
   exp: number;
@@ -88,7 +83,7 @@ function verifySession(token: string | undefined): SessionPayload | null {
   try {
     const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as SessionPayload;
     if (Date.now() > parsed.exp) return null;
-    if (!isAllowedGoogleAccount(parsed.email)) return null;
+    if (!findAllowedAccountById(parsed.id)) return null;
     return parsed;
   } catch {
     return null;
@@ -103,14 +98,12 @@ function requireCoordinator(req: AuthedRequest, res: Response, next: NextFunctio
   const token = req.cookies?.[COOKIE_NAME] as string | undefined;
   const session = verifySession(token);
   if (!session) {
-    res.status(401).json({ error: 'Unauthorized. Please sign in with an authorized Google account.' });
+    res.status(401).json({ error: 'Unauthorized. Please sign in.' });
     return;
   }
   req.user = {
-    email: session.email,
+    id: session.id,
     name: session.name,
-    picture: session.picture,
-    mode: session.mode,
   };
   next();
 }
@@ -118,15 +111,6 @@ function requireCoordinator(req: AuthedRequest, res: Response, next: NextFunctio
 export const app = express();
 app.use(express.json({ limit: '2mb' }));
 app.use(cookieParser());
-
-app.get('/api/auth/config', (_req, res) => {
-  const devPreviewEnabled = !GOOGLE_CLIENT_ID && !IS_PRODUCTION;
-  res.json({
-    googleClientId: GOOGLE_CLIENT_ID,
-    devPreviewEnabled,
-    allowedAccountsCount: ALLOWED_GOOGLE_ACCOUNTS.length,
-  });
-});
 
 app.get('/api/auth/me', (req, res) => {
   const session = verifySession(req.cookies?.[COOKIE_NAME] as string | undefined);
@@ -137,98 +121,35 @@ app.get('/api/auth/me', (req, res) => {
   res.json({
     authenticated: true,
     user: {
-      email: session.email,
+      id: session.id,
       name: session.name,
-      picture: session.picture,
-      mode: session.mode,
     },
   });
 });
 
-app.post('/api/auth/google', async (req, res) => {
-  const { credential } = req.body as { credential?: string };
-  if (!oauthClient || !GOOGLE_CLIENT_ID) {
-    res.status(400).json({ error: 'GOOGLE_CLIENT_ID is not configured on the server.' });
-    return;
-  }
-  if (!credential) {
-    res.status(400).json({ error: 'Missing Google credential token.' });
+app.post('/api/auth/login', (req, res) => {
+  const { id, password } = req.body as { id?: string; password?: string };
+  if (!id || !password) {
+    res.status(400).json({ error: 'Please enter both ID and password.' });
     return;
   }
 
-  try {
-    const ticket = await oauthClient.verifyIdToken({
-      idToken: credential,
-      audience: GOOGLE_CLIENT_ID,
-    });
-    const payload = ticket.getPayload();
-    if (!payload || !payload.email || !payload.email_verified) {
-      res.status(403).json({ error: 'Google account email could not be verified.' });
-      return;
-    }
-
-    if (!isAllowedGoogleAccount(payload.email)) {
-      res.status(403).json({
-        error: `Access denied for ${payload.email}. Only coordinator accounts verified in config/allowedAccounts.ts may access this portal.`,
-      });
-      return;
-    }
-
-    const user: AuthUser = {
-      email: payload.email.toLowerCase(),
-      name: payload.name || payload.email,
-      picture: payload.picture,
-      mode: 'google',
-    };
-
-    const sessionToken = signSession({ ...user, exp: Date.now() + SESSION_TTL_MS });
-    res.cookie(COOKIE_NAME, sessionToken, {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: IS_PRODUCTION,
-      maxAge: SESSION_TTL_MS,
-      path: '/',
-    });
-
-    res.json({ authenticated: true, user });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'Google token verification failed.';
-    res.status(401).json({ error: message });
-  }
-});
-
-app.post('/api/auth/dev-login', (req, res) => {
-  if (GOOGLE_CLIENT_ID || IS_PRODUCTION) {
-    res.status(403).json({
-      error: 'Development preview sign-in is disabled when GOOGLE_CLIENT_ID is set or in production.',
-    });
+  const account = verifyCoordinatorCredentials(id, password);
+  if (!account) {
+    res.status(401).json({ error: 'Invalid ID or password.' });
     return;
   }
 
-  const { email, name } = req.body as { email?: string; name?: string };
-  if (!email || !email.includes('@')) {
-    res.status(400).json({ error: 'Enter a valid Google email address to test.' });
-    return;
-  }
-
-  if (!isAllowedGoogleAccount(email)) {
-    res.status(403).json({
-      error: `Access denied for ${email.trim().toLowerCase()}. This account is not in config/allowedAccounts.ts.`,
-    });
-    return;
-  }
-
-  const normalizedEmail = email.trim().toLowerCase();
   const user: AuthUser = {
-    email: normalizedEmail,
-    name: (name && name.trim()) || normalizedEmail.split('@')[0],
-    mode: 'dev-preview',
+    id: account.id,
+    name: account.name,
   };
 
   const sessionToken = signSession({ ...user, exp: Date.now() + SESSION_TTL_MS });
   res.cookie(COOKIE_NAME, sessionToken, {
     httpOnly: true,
     sameSite: 'lax',
+    secure: IS_PRODUCTION,
     maxAge: SESSION_TTL_MS,
     path: '/',
   });
